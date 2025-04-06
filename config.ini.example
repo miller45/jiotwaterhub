@@ -1,8 +1,7 @@
 [mqtt]
 server_address = 192.168.0.18
+[watermqtt]
 
-virtual_topic = tele/xiaomisensors
-
-# namen der der bluehubs
-base_name = tele/sonoff
-bluehub_names = AFFFEE
+waterpulse_topic = tele/sonoff/81/SENSOR
+waterliter_topic = tele/sonoff/81/WATERLITER
+output_topic = tele/sonoff/81
