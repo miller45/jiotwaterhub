@@ -249,6 +249,92 @@ class TestOnConnectDisconnect(unittest.TestCase):
         comm = mqttcom.MQTTComm("localhost", "1.0.0", auto_connect=False)
         comm.on_disconnect(None, None, None)
 
+    @patch("syslog.syslog")
+    @patch("mqttcom.mqtt.Client")
+    def test_on_connect_resubscribes_topics(self, MockClient, mock_syslog):
+        """After a reconnect paho fires on_connect again — topics must be re-subscribed."""
+        import mqttcom
+        comm = mqttcom.MQTTComm("localhost", "1.0.0", auto_connect=False)
+        comm.configure_waterstats(
+            "home/water/output",
+            "tasmota/watermeter/SENSOR",
+            "tasmota/watermeter/WATERLITER",
+        )
+        comm.client.reset_mock()
+
+        # Simulate paho firing on_connect after a reconnect
+        comm.on_connect(comm.client, None, None, 0)
+
+        comm.client.subscribe.assert_any_call("tasmota/watermeter/SENSOR")
+        comm.client.subscribe.assert_any_call("tasmota/watermeter/WATERLITER")
+
+    @patch("syslog.syslog")
+    @patch("mqttcom.mqtt.Client")
+    def test_on_connect_no_topics_configured_does_not_raise(self, MockClient, mock_syslog):
+        """on_connect must not crash when called before configure_waterstats."""
+        import mqttcom
+        comm = mqttcom.MQTTComm("localhost", "1.0.0", auto_connect=False)
+        # watersensor_topics is None here
+        comm.on_connect(comm.client, None, None, 0)  # should not raise
+
+    @patch("syslog.syslog")
+    @patch("mqttcom.mqtt.Client")
+    def test_messages_processed_after_reconnect(self, MockClient, mock_syslog):
+        """After a disconnect/reconnect cycle, incoming messages should still be
+        processed correctly (state is preserved, waterspeed is publishable)."""
+        import mqttcom
+        comm = mqttcom.MQTTComm("localhost", "1.0.0", auto_connect=False)
+        comm.configure_waterstats(
+            "home/water/output",
+            "tasmota/watermeter/SENSOR",
+            "tasmota/watermeter/WATERLITER",
+        )
+
+        # Normal message before outage
+        comm.on_message(None, None, FakeMQTTMessage(
+            "tasmota/watermeter/WATERLITER", "100.0", timestamp=1000.0))
+
+        # Broker goes away — paho fires on_disconnect
+        comm.on_disconnect(comm.client, None, None)
+
+        # Broker comes back — paho fires on_connect and re-subscribes
+        comm.client.reset_mock()
+        comm.on_connect(comm.client, None, None, 0)
+        comm.client.subscribe.assert_any_call("tasmota/watermeter/WATERLITER")
+
+        # Message arrives after reconnect — speed should still be calculated
+        comm.on_message(None, None, FakeMQTTMessage(
+            "tasmota/watermeter/WATERLITER", "101.0", timestamp=1060.0))
+
+        # 1 liter over 60 s → 1.0 l/min
+        comm.client.publish.assert_called_with("home/water/output/WATERSPEED1", "1.0")
+
+    @patch("syslog.syslog")
+    @patch("mqttcom.mqtt.Client")
+    def test_stale_timestamp_after_reconnect(self, MockClient, mock_syslog):
+        """When the broker was down for a long time the first post-reconnect delta
+        will be huge, resulting in a near-zero speed — verify no crash and 0 published."""
+        import mqttcom
+        comm = mqttcom.MQTTComm("localhost", "1.0.0", auto_connect=False)
+        comm.configure_waterstats(
+            "home/water/output",
+            "tasmota/watermeter/SENSOR",
+            "tasmota/watermeter/WATERLITER",
+        )
+
+        comm.on_message(None, None, FakeMQTTMessage(
+            "tasmota/watermeter/WATERLITER", "100.0", timestamp=1000.0))
+
+        # Simulate a long outage: next message arrives 3600 s later
+        # with the same reading (no water flowed during outage)
+        comm.on_connect(comm.client, None, None, 0)
+        comm.on_message(None, None, FakeMQTTMessage(
+            "tasmota/watermeter/WATERLITER", "100.0", timestamp=4600.0))
+
+        # wldelta == 0 → publish 0.0, no ZeroDivisionError
+        comm.client.publish.assert_called_with("home/water/output/WATERSPEED1", "0.0")
+
 
 if __name__ == "__main__":
     unittest.main()
+

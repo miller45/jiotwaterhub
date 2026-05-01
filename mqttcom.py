@@ -69,9 +69,14 @@ class MQTTComm:
 
     def on_connect(self, client, userdata, flags, rc):
         slog("connected to mqtt")
+        # Re-subscribe every time we (re)connect so topics are restored after
+        # a broker restart or network outage.
+        if self.watersensor_topics is not None:
+            for topic in self.watersensor_topics:
+                debugout(f"(re)subscribing to {topic}")
+                self.client.subscribe(topic)
 
-        pass
-    def on_disconnect(self, client,userdata, flags):
+    def on_disconnect(self, client, userdata, flags):
         slog("disconnected from mqtt")
         pass
 
