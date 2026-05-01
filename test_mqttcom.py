@@ -72,7 +72,9 @@ class TestMQTTCommConnect(unittest.TestCase):
     """Tests for the connect() method."""
 
     @patch("mqttcom.mqtt.Client")
-    def test_connect_subscribes_to_topics(self, MockClient):
+    def test_connect_calls_broker(self, MockClient):
+        """connect() should initiate the TCP connection but NOT subscribe directly —
+        subscriptions are handled solely by on_connect."""
         import mqttcom
         mock_instance = MockClient.return_value
         comm = mqttcom.MQTTComm("localhost", "1.0.0", auto_connect=False)
@@ -84,8 +86,7 @@ class TestMQTTCommConnect(unittest.TestCase):
         comm.connect()
 
         mock_instance.connect.assert_called_once_with("localhost", 1883, 60)
-        mock_instance.subscribe.assert_any_call("tasmota/watermeter/SENSOR")
-        mock_instance.subscribe.assert_any_call("tasmota/watermeter/WATERLITER")
+        mock_instance.subscribe.assert_not_called()
 
     @patch("mqttcom.mqtt.Client")
     def test_connect_sets_callbacks(self, MockClient):

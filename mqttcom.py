@@ -54,6 +54,13 @@ class MQTTComm:
         self.waterhub = waterpulse_topic.split("/")[-2]
         debugout(self.waterhub)
 
+    def _subscribe_topics(self):
+        """Subscribe to all configured water sensor topics."""
+        if self.watersensor_topics is not None:
+            for topic in self.watersensor_topics:
+                debugout('subscribing to {}'.format(topic))
+                self.client.subscribe(topic)
+
     def connect(self):
         self.client.on_connect = self.on_connect
         self.client.on_message = self.on_message
@@ -61,20 +68,12 @@ class MQTTComm:
 
         self.client.connect(self.server_address, 1883, 60)
 
-        if not self.watersensor_topics is None:
-            for ftp in self.watersensor_topics:
-                debugout('subscribing to {}'.format(ftp))
-                self.client.subscribe(ftp)
-
 
     def on_connect(self, client, userdata, flags, rc):
         slog("connected to mqtt")
         # Re-subscribe every time we (re)connect so topics are restored after
         # a broker restart or network outage.
-        if self.watersensor_topics is not None:
-            for topic in self.watersensor_topics:
-                debugout(f"(re)subscribing to {topic}")
-                self.client.subscribe(topic)
+        self._subscribe_topics()
 
     def on_disconnect(self, client, userdata, flags):
         slog("disconnected from mqtt")
