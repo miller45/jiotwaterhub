@@ -24,17 +24,16 @@ def slog(msg):
 
 
 class MQTTComm:
-    sensState = {}
-    lastContact = {}
-    lastTimeStamps ={}
-    lastValues={}
-    timeMS = 0
-    connected = False
-    online_count = 0
-    last_main_exception = None # if main thread (main.py) caught an exception
-    last_main_exception_localtime = None
-
     def __init__(self, server_address, version, auto_connect=True):
+        self.sensState = {}
+        self.lastContact = {}
+        self.lastTimeStamps = {}
+        self.lastValues = {}
+        self.timeMS = 0
+        self.connected = False
+        self.online_count = 0
+        self.last_main_exception = None  # if main thread (main.py) caught an exception
+        self.last_main_exception_localtime = None
         self.water_output_topic = None
         self.waterhub = None
         self.watersensor_topics = None
